@@ -1,48 +1,60 @@
 import java.util.*;
+import java.util.concurrent.*;
 
 import static java.awt.SystemColor.text;
 
 public class Main {
 
-    public static void main(String[] args) throws InterruptedException {
+    public static void main(String[] args) throws ExecutionException, InterruptedException {
         String[] texts = new String[25];
         for (int i = 0; i < texts.length; i++) {
             texts[i] = generateText("aab", 30_000);
         }
 
-        List<Thread> threads = new ArrayList<>();
+        ExecutorService threadPool = Executors.newFixedThreadPool(texts.length);
+        List<Future<Integer>> tasks = new ArrayList<>();
 
         long startTs = System.currentTimeMillis(); // start time
         for (String text : texts) {
-            threads.add(new Thread(() -> {
-                int maxSize = 0;
-                for (int i = 0; i < text.length(); i++) {
-                    for (int j = 0; j < text.length(); j++) {
-                        if (i >= j) {
-                            continue;
-                        }
-                        boolean bFound = false;
-                        for (int k = i; k < j; k++) {
-                            if (text.charAt(k) == 'b') {
-                                bFound = true;
-                                break;
+            tasks.add(threadPool.submit(
+                () -> {
+                    int maxSize = 0;
+                    for (int i = 0; i < text.length(); i++) {
+                        for (int j = 0; j < text.length(); j++) {
+                            if (i >= j) {
+                                continue;
+                            }
+                            boolean bFound = false;
+                            for (int k = i; k < j; k++) {
+                                if (text.charAt(k) == 'b') {
+                                    bFound = true;
+                                    break;
+                                }
+                            }
+                            if (!bFound && maxSize < j - i) {
+                                maxSize = j - i;
                             }
                         }
-                        if (!bFound && maxSize < j - i) {
-                            maxSize = j - i;
-                        }
                     }
+                    System.out.println(text.substring(0, 100) + " -> " + maxSize);
+                    return maxSize;
                 }
-                System.out.println(text.substring(0, 100) + " -> " + maxSize);
-            }));
+            ));
         }
 
-        for (Thread thread : threads) {
-            thread.start();
-            thread.join();
+        int maxLength = 0;
+        for (Future<Integer> task : tasks) {
+            int sequenceLength = task.get();
+            if (sequenceLength > maxLength) {
+                maxLength = sequenceLength;
+            }
         }
+        System.out.println("Длина максимальной последовательности: " + maxLength);
+
         long endTs = System.currentTimeMillis(); // end time
         System.out.println("Time: " + (endTs - startTs) + "ms");
+
+        threadPool.shutdown();
     }
 
     public static String generateText(String letters, int length) {
